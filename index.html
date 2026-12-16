@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0B0C0E" />
+  <title>GKS Wyjazdy — Dzielnica</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;1,700;1,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Ekran sejfu (hasło główne) -->
+  <section id="vaultScreen" class="vault-screen">
+    <div class="vault-card">
+      <div class="tri-bar"></div>
+      <div class="vault-eyebrow">GKS KATOWICE • SEJF WYJAZDOWY</div>
+      <h1 class="vault-title">LISTY DZIELNICOWE</h1>
+      <p id="vaultSubtitle" class="vault-desc">
+        Ustaw hasło główne sejfu, aby szyfrować bazę kibiców i rozliczenia w przeglądarce.
+      </p>
+
+      <form id="vaultForm" class="stack-gap">
+        <div class="field">
+          <label for="vaultPassword">Hasło główne</label>
+          <input id="vaultPassword" type="password" autocomplete="new-password" placeholder="Min. 4 znaki..." required />
+        </div>
+        <div id="vaultConfirmWrap" class="field">
+          <label for="vaultPasswordConfirm">Powtórz hasło</label>
+          <input id="vaultPasswordConfirm" type="password" autocomplete="new-password" placeholder="Wpisz ponownie..." />
+        </div>
+        <p id="vaultError" class="error-text hidden"></p>
+        <button id="vaultSubmitBtn" type="submit" class="btn-gold">Utwórz i odblokuj sejf</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Główna aplikacja -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="tri-bar"></div>
+      <div class="topbar-inner">
+        <div>
+          <div class="topbar-eyebrow">GKS KATOWICE • WYJAZDY</div>
+          <div class="topbar-title">LISTY DZIELNICOWE</div>
+        </div>
+        <div class="topbar-actions">
+          <button id="changePassBtn" type="button" class="btn-ghost">Hasło</button>
+          <button id="lockBtn" type="button" class="btn-ghost">Zablokuj</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="mainContent" class="main-content">
+      <section id="tab-dane" class="tab-panel active"></section>
+      <section id="tab-listy" class="tab-panel"></section>
+      <section id="tab-ranking" class="tab-panel"></section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Nawigacja główna">
+      <button type="button" class="nav-btn active" data-tab="dane">
+        <span>DANE</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="listy">
+        <span>LISTY</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="ranking">
+        <span>RANKING</span>
+      </button>
+    </nav>
+  </div>
+
+  <script src="crypto.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
