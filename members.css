@@ -1,0 +1,333 @@
+(() => {
+  let viewMode = 'cards';
+  let draftNicknames = [];
+  let editingId = null;
+  let pendingCsvRows = [];
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function parseNicknamesInput(raw) {
+    return String(raw || '')
+      .split(/[,;\n]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function validatePesel(pesel) {
+    return /^\d{11}$/.test(String(pesel || '').trim());
+  }
+
+  function render(container, state, helpers) {
+    const query = (container.querySelector('#memberSearch')?.value || '').trim().toLowerCase();
+    const editingMember = editingId ? state.members.find((m) => m.id === editingId) : null;
+
+    const filtered = state.members.filter((m) => {
+      if (!query) return true;
+      const hay = [
+        m.firstName,
+        m.lastName,
+        m.pesel,
+        m.comment,
+        ...(m.nicknames || [])
+      ]
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(query);
+    });
+
+    const nickChipsHtml = draftNicknames
+      .map(
+        (n, i) =>
+          `<span class="chip chip-gold">${escapeHtml(n)} <button type="button" data-del-nick="${i}" style="background:none;border:none;color:inherit;padding:0 0 0 4px;">×</button></span>`
+      )
+      .join('');
+
+    const csvPreviewHtml = pendingCsvRows.length
+      ? `
+        <div class="transport-box">
+          <div style="font-weight:700;font-size:13px;">Podgląd CSV (${pendingCsvRows.length} wierszy — kolumny: Ksywki, Imię, Nazwisko, PESEL, Komentarz)</div>
+          <div class="muted" style="margin-top:4px;">
+            ${pendingCsvRows
+              .slice(0, 5)
+              .map((r) => `${escapeHtml(r.firstName)} ${escapeHtml(r.lastName)} (${escapeHtml(r.pesel || 'brak PESEL')}) [${escapeHtml(r.nicknames.join(', '))}]`)
+              .join(' • ')}
+          </div>
+          <div class="actions-inline" style="margin-top:8px;">
+            <button type="button" id="confirmCsvBtn" class="btn-green btn-sm">Importuj poprawne</button>
+            <button type="button" id="cancelCsvBtn" class="btn-ghost btn-sm">Anuluj</button>
+          </div>
+        </div>
+      `
+      : '';
+
+    const listHtml = !filtered.length
+      ? `<p class="muted">Brak rekordów pasujących do filtra.</p>`
+      : viewMode === 'table'
+      ? `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ksywki</th>
+                <th>Imię</th>
+                <th>Nazwisko</th>
+                <th>PESEL</th>
+                <th>Komentarz</th>
+                <th>Akcje</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered
+                .map(
+                  (m) => `
+                <tr>
+                  <td>${escapeHtml((m.nicknames || []).join(', '))}</td>
+                  <td>${escapeHtml(m.firstName)}</td>
+                  <td>${escapeHtml(m.lastName)}</td>
+                  <td><code>${escapeHtml(m.pesel)}</code></td>
+                  <td>${escapeHtml(m.comment || '')}</td>
+                  <td>
+                    <div class="actions-inline">
+                      <button type="button" class="btn-ghost btn-sm" data-edit-member="${m.id}">Edytuj</button>
+                      <button type="button" class="btn-danger btn-sm" data-del-member="${m.id}">Usuń</button>
+                    </div>
+                  </td>
+                </tr>
+              `
+                )
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `
+      : filtered
+          .map(
+            (m) => `
+          <div class="member-row">
+            <div>
+              <div style="font-weight:700;">${escapeHtml(m.firstName)} ${escapeHtml(m.lastName)} <span class="muted">• PESEL: ${escapeHtml(m.pesel)}</span></div>
+              <div class="chips">
+                ${(m.nicknames || []).map((n) => `<span class="chip chip-gold">${escapeHtml(n)}</span>`).join('')}
+              </div>
+              ${m.comment ? `<div class="muted" style="margin-top:4px;">${escapeHtml(m.comment)}</div>` : ''}
+            </div>
+            <div class="actions-inline">
+              <button type="button" class="btn-ghost btn-sm" data-edit-member="${m.id}">Edytuj</button>
+              <button type="button" class="btn-danger btn-sm" data-del-member="${m.id}">Usuń</button>
+            </div>
+          </div>
+        `
+          )
+          .join('');
+
+    container.innerHTML = `
+      <div class="card card-accent-gold">
+        <div class="section-header">
+          <h2 class="section-title">${editingMember ? 'Edytuj kibica' : 'Dodaj kibica'}</h2>
+          ${editingMember ? `<button type="button" id="cancelEditMemberBtn" class="btn-ghost btn-sm">Anuluj edycję</button>` : ''}
+        </div>
+        <form id="memberForm" class="stack-gap">
+          <div class="row-2">
+            <div class="field">
+              <label for="mFirstName">Imię</label>
+              <input id="mFirstName" type="text" required value="${escapeHtml(editingMember?.firstName || '')}" placeholder="np. Kamil" />
+            </div>
+            <div class="field">
+              <label for="mLastName">Nazwisko</label>
+              <input id="mLastName" type="text" required value="${escapeHtml(editingMember?.lastName || '')}" placeholder="np. Nowak" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="mPesel">PESEL (11 cyfr)</label>
+            <input id="mPesel" type="text" inputmode="numeric" maxlength="11" required value="${escapeHtml(editingMember?.pesel || '')}" placeholder="np. 95041201234" />
+          </div>
+          <div class="field">
+            <label for="mNickInput">Ksywki (lista — przecinek lub Enter)</label>
+            <div style="display:flex;gap:6px;">
+              <input id="mNickInput" type="text" placeholder="np. Kamyk, Dzielnica" />
+              <button type="button" id="addNickBtn" class="btn-ghost">+</button>
+            </div>
+            <div class="chips">${nickChipsHtml}</div>
+          </div>
+          <div class="field">
+            <label for="mComment">Komentarz</label>
+            <input id="mComment" type="text" value="${escapeHtml(editingMember?.comment || '')}" placeholder="np. Zbiórka / ulgowy / uwagi" />
+          </div>
+          <p id="memberError" class="error-text hidden"></p>
+          <button type="submit" class="btn-gold">${editingMember ? 'Zapisz zmiany' : 'Dodaj do bazy'}</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <h2 class="section-title">Import CSV</h2>
+          <label class="btn-ghost btn-sm" style="margin:0;">
+            Wybierz plik .csv
+            <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+          </label>
+        </div>
+        <div class="muted">Kolejność kolumn: <strong>Ksywki, Imię, Nazwisko, PESEL, Komentarz</strong> (separator <code>,</code> lub <code>;</code>).</div>
+        ${csvPreviewHtml}
+      </div>
+
+      <div class="card card-accent-green">
+        <div class="section-header">
+          <h2 class="section-title">Baza kibiców (${state.members.length})</h2>
+          <div class="actions-inline">
+            <button type="button" id="viewCardsBtn" class="${viewMode === 'cards' ? 'btn-gold btn-sm' : 'btn-ghost btn-sm'}">Karty</button>
+            <button type="button" id="viewTableBtn" class="${viewMode === 'table' ? 'btn-gold btn-sm' : 'btn-ghost btn-sm'}">Tabela</button>
+          </div>
+        </div>
+        <div class="field" style="margin-bottom:8px;">
+          <input id="memberSearch" type="search" value="${escapeHtml(query)}" placeholder="Szukaj po ksywce, imieniu, nazwisku lub PESEL..." />
+        </div>
+        ${listHtml}
+      </div>
+    `;
+
+    const showErr = (msg) => {
+      const el = container.querySelector('#memberError');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    };
+
+    const flushNickInput = () => {
+      const inp = container.querySelector('#mNickInput');
+      const added = parseNicknamesInput(inp.value);
+      if (added.length) {
+        draftNicknames = [...new Set([...draftNicknames, ...added])];
+        inp.value = '';
+        render(container, state, helpers);
+      }
+    };
+
+    container.querySelector('#addNickBtn').onclick = flushNickInput;
+    container.querySelector('#mNickInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ',') {
+        e.preventDefault();
+        flushNickInput();
+      }
+    });
+
+    container.querySelectorAll('[data-del-nick]').forEach((btn) => {
+      btn.onclick = () => {
+        draftNicknames.splice(Number(btn.dataset.delNick), 1);
+        render(container, state, helpers);
+      };
+    });
+
+    container.querySelector('#memberForm').onsubmit = async (e) => {
+      e.preventDefault();
+      flushNickInput();
+      const firstName = container.querySelector('#mFirstName').value.trim();
+      const lastName = container.querySelector('#mLastName').value.trim();
+      const pesel = container.querySelector('#mPesel').value.trim();
+      const comment = container.querySelector('#mComment').value.trim();
+
+      if (!firstName || !lastName) {
+        return showErr('Podaj imię i nazwisko.');
+      }
+      if (!validatePesel(pesel)) {
+        return showErr('PESEL musi składać się dokładnie z 11 cyfr.');
+      }
+
+      if (editingMember) {
+        editingMember.firstName = firstName;
+        editingMember.lastName = lastName;
+        editingMember.pesel = pesel;
+        editingMember.nicknames = [...draftNicknames];
+        editingMember.comment = comment;
+        editingId = null;
+        draftNicknames = [];
+      } else {
+        state.members.unshift({
+          id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          firstName,
+          lastName,
+          pesel,
+          nicknames: [...draftNicknames],
+          comment
+        });
+        draftNicknames = [];
+      }
+
+      await helpers.persist();
+      helpers.renderAll();
+    };
+
+    container.querySelectorAll('[data-edit-member]').forEach((btn) => {
+      btn.onclick = () => {
+        const target = state.members.find((m) => m.id === btn.dataset.editMember);
+        if (!target) return;
+        editingId = target.id;
+        draftNicknames = [...(target.nicknames || [])];
+        render(container, state, helpers);
+      };
+    });
+
+    container.querySelector('#cancelEditMemberBtn')?.addEventListener('click', () => {
+      editingId = null;
+      draftNicknames = [];
+      render(container, state, helpers);
+    });
+
+    container.querySelectorAll('[data-del-member]').forEach((btn) => {
+      btn.onclick = async () => {
+        const id = btn.dataset.delMember;
+        state.members = state.members.filter((m) => m.id !== id);
+        if (editingId === id) {
+          editingId = null;
+          draftNicknames = [];
+        }
+        await helpers.persist();
+        helpers.renderAll();
+      };
+    });
+
+    container.querySelector('#viewCardsBtn').onclick = () => {
+      viewMode = 'cards';
+      render(container, state, helpers);
+    };
+    container.querySelector('#viewTableBtn').onclick = () => {
+      viewMode = 'table';
+      render(container, state, helpers);
+    };
+
+    container.querySelector('#memberSearch').oninput = () => {
+      render(container, state, helpers);
+    };
+
+    container.querySelector('#csvFileInput').onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        pendingCsvRows = window.GKSCsvImport ? window.GKSCsvImport.parseCsv(reader.result) : [];
+        render(container, state, helpers);
+      };
+      reader.readAsText(file, 'UTF-8');
+    };
+
+    container.querySelector('#cancelCsvBtn')?.addEventListener('click', () => {
+      pendingCsvRows = [];
+      render(container, state, helpers);
+    });
+
+    container.querySelector('#confirmCsvBtn')?.addEventListener('click', async () => {
+      if (window.GKSCsvImport) {
+        window.GKSCsvImport.importRows(state, pendingCsvRows);
+      }
+      pendingCsvRows = [];
+      await helpers.persist();
+      helpers.renderAll();
+    });
+  }
+
+  window.GKSMembers = { render };
+})();
